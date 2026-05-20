@@ -1,14 +1,12 @@
-from typing import Annotated
-
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import AdminUser
+from app.core import AdminUser, get_current_user
 from app.db.session import get_db
 from app.models import Fee
 from app.schemas import FeeCreate, FeeUpdate, FeeResponse
+from app.broker import publish_event
 
 router = APIRouter()
 
@@ -19,8 +17,14 @@ async def list_fees(
     limit: int = 100,
     is_active: bool | None = None,
     db: AsyncSession = Depends(get_db),
+    _auth: dict = Depends(get_current_user),
 ):
-    stmt = select(Fee).offset(skip).limit(limit)
+    stmt = (
+        select(Fee)
+        .where(Fee.deleted_at.is_(None))
+        .offset(skip)
+        .limit(limit)
+    )
     if is_active is not None:
         stmt = stmt.where(Fee.is_active == is_active)
     result = await db.execute(stmt)
@@ -37,6 +41,14 @@ async def create_fee(
     db.add(fee)
     await db.commit()
     await db.refresh(fee)
+
+    await publish_event("fee.created", {
+        "fee_id": fee.id,
+        "name": fee.name,
+        "amount": str(fee.amount),
+        "period": fee.period,
+    })
+
     return fee
 
 
@@ -44,9 +56,10 @@ async def create_fee(
 async def get_fee(
     fee_id: int,
     db: AsyncSession = Depends(get_db),
+    _auth: dict = Depends(get_current_user),
 ):
     fee = await db.get(Fee, fee_id)
-    if not fee:
+    if not fee or fee.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Fee not found")
     return fee
 
@@ -59,24 +72,32 @@ async def update_fee(
     db: AsyncSession = Depends(get_db),
 ):
     fee = await db.get(Fee, fee_id)
-    if not fee:
+    if not fee or fee.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Fee not found")
     update_data = fee_in.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(fee, field, value)
     await db.commit()
     await db.refresh(fee)
+
+    await publish_event("fee.updated", {
+        "fee_id": fee.id,
+        "name": fee.name,
+    })
+
     return fee
 
 
 @router.delete("/{fee_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_fee(
+async def soft_delete_fee(
     fee_id: int,
     admin: AdminUser,
     db: AsyncSession = Depends(get_db),
 ):
     fee = await db.get(Fee, fee_id)
-    if not fee:
+    if not fee or fee.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Fee not found")
-    await db.delete(fee)
+    fee.soft_delete()
     await db.commit()
+
+    await publish_event("fee.deleted", {"fee_id": fee_id})

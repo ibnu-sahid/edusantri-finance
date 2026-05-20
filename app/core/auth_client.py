@@ -7,7 +7,7 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 
-async def verify_user_exists(user_id: str, token: str = "") -> dict:
+async def verify_user_exists(user_id: int, token: str = "") -> dict:
     async with httpx.AsyncClient() as client:
         try:
             url = f"{settings.AUTH_SERVICE_URL}/api/v1/users/{user_id}"
@@ -23,4 +23,4 @@ async def verify_user_exists(user_id: str, token: str = "") -> dict:
         except httpx.RequestError as e:
             logger.error(f"Error calling Auth Service: {e}")
             logger.warning("Auth Service unreachable. Bypassing user verification for now.")
-            return {"id": user_id, "mocked": True}
+            return {"id": str(user_id), "mocked": True}

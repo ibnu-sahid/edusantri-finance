@@ -4,10 +4,10 @@ from sqlalchemy import Boolean, String, Text
 from sqlalchemy.types import Numeric
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base
+from app.db.base import Base, SoftDeleteMixin, TimestampMixin
 
 
-class Fee(Base):
+class Fee(Base, TimestampMixin, SoftDeleteMixin):
     __tablename__ = "fees"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)

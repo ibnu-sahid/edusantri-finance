@@ -5,9 +5,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class InvoiceBase(BaseModel):
-    student_user_id: str
+    student_user_id: int
     fee_id: int
-    amount_due: Decimal = Field(..., decimal_places=2)
+    amount_due: Decimal = Field(...)
     due_date: datetime.date
     period_start: datetime.date | None = None
     period_end: datetime.date | None = None
@@ -28,5 +28,4 @@ class InvoiceResponse(InvoiceBase):
     status: str
     created_at: datetime.datetime
     updated_at: datetime.datetime
-
     model_config = ConfigDict(from_attributes=True)

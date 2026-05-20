@@ -4,7 +4,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import fees_router, invoices_router, payments_router
+from app.api import (
+    fees_router, invoices_router, payments_router,
+    student_money_router, accounting_router,
+)
+from app.broker import setup_rabbitmq, close_rabbitmq
 from app.core.config import settings
 from app.db.base import Base
 from app.db.session import engine
@@ -14,7 +18,9 @@ from app.db.session import engine
 async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    await setup_rabbitmq()
     yield
+    await close_rabbitmq()
     await engine.dispose()
 
 
@@ -39,6 +45,8 @@ app.add_middleware(
 app.include_router(fees_router, prefix="/api/v1/fees", tags=["Fees"])
 app.include_router(invoices_router, prefix="/api/v1/invoices", tags=["Invoices"])
 app.include_router(payments_router, prefix="/api/v1/payments", tags=["Payments"])
+app.include_router(student_money_router, prefix="/api/v1/student-money", tags=["Student Money"])
+app.include_router(accounting_router, prefix="/api/v1/accounting", tags=["Accounting"])
 
 
 @app.get("/health", tags=["Health"])
